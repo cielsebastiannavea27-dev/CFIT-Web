@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>CFIT - Controlled Flight Into Terrain</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;font:14px sans-serif;color:#fff;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;outline:0;touch-action:none}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
+#logs{position:fixed;right:6px;top:46%;display:none;opacity:.7;font-size:11px;padding:6px}
+#pads{--s:1}
+#stick,#right,#top{position:fixed;z-index:2;touch-action:none}
+#stick{left:calc(112px + env(safe-area-inset-left,0px));bottom:74px;width:150px;height:150px;transform:scale(var(--s));transform-origin:bottom left}
+#base,#knob{position:absolute;border-radius:50%;pointer-events:none;left:50%;top:50%;transform:translate(-50%,-50%)}
+#base{width:128px;height:128px;background:radial-gradient(#0b1a2e55,#0b1a2eaa);border:2px solid #ffffff40}
+#knob{width:58px;height:58px;background:radial-gradient(circle at 35% 30%,#7fd0ff,#0b6bb8 70%);border:2px solid #fff9;box-shadow:0 4px 12px #0008}
+#stick.tilt #base{border-color:#29eb8c}
+#right{right:calc(8px + env(safe-area-inset-right,0px));bottom:112px;display:flex;gap:8px;transform:scale(var(--s));transform-origin:bottom right}
+#acts{display:grid;grid-template-columns:64px 64px;grid-auto-rows:48px;gap:7px;align-content:end}
+.k,#logs{background:#0b1a2eb0;color:#fff;border:1px solid #ffffff40;border-radius:14px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.k{font:700 11px/1.3 system-ui,sans-serif;letter-spacing:.04em;min-width:44px;height:100%;padding:0 6px;touch-action:none}
+.k.on,.k.lit{background:#0b6bb8dd;border-color:#7fd0ff}
+.k.on{transform:scale(.93)}
+#park.lit{background:#c0232ddd;border-color:#ff8a90}
+#thr{position:relative;width:46px;height:158px;border-radius:23px;background:#0b1a2eb0;border:1px solid #ffffff40;overflow:hidden;touch-action:none}
+#fill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#ffb020,#f5333f)}
+#thr span{position:absolute;left:0;right:0;text-align:center;font:700 11px system-ui,sans-serif;pointer-events:none;text-shadow:0 1px 3px #000}
+#top{left:50%;top:4px;transform:translateX(-50%);display:flex;gap:6px;height:32px}
+#top .k{min-width:54px;white-space:nowrap}
+#restart,#center{display:none}
+body.wreck #restart,body.tilt #center{display:block}
+#more{position:fixed;z-index:3;left:50%;top:42px;transform:translateX(-50%);width:min(94vw,520px);max-height:66vh;overflow:auto;display:none;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));grid-auto-rows:42px;gap:6px;padding:8px;background:#050a14f2;border-radius:16px;touch-action:pan-y}
+#more.open{display:grid}
+#more .k{touch-action:manipulation}
+#toast{position:fixed;z-index:4;left:50%;top:44px;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;display:none;text-align:center;max-width:90vw}
+#livery{display:none;position:fixed;right:8px;bottom:8px;height:40px}
+body.menu #pads,body.menu #more{display:none}
+body.menu #livery{display:block}
+body.wreck #stick,body.wreck #right,body.panel #right,body.hide #stick,body.hide #right{display:none}
+#turn{display:none;position:fixed;inset:0;background:#000e;align-items:center;justify-content:center;font-size:20px;z-index:9}
+@media(orientation:portrait){#turn{display:flex}}
+#bar{position:fixed;left:50%;top:40px;transform:translateX(-50%);width:min(402px,54vw);display:grid;grid-template-columns:repeat(9,1fr);grid-auto-rows:30px;gap:3px;opacity:.8;z-index:2}
+#bar .k{min-width:0;padding:0;font-size:8.5px;line-height:1.1;border-radius:8px}
+body.wreck #bar .k:not(.w),body.hide #bar{display:none}
+body.panel #bar .k:not([data-k="70"]){visibility:hidden}
+</style></head><body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="load">Loading CFIT…</div>
+<button id="logs">⤓ Flight logs</button>
+<div id="pads"><div id="top"><button class="k" data-k="256">MENU</button><button class="k" data-k="67">CAM</button><button class="k" id="tbtn">TILT</button><button class="k" id="center">CENTER</button><button class="k" id="restart" data-k="82">RESTART</button><button class="k" id="mbtn">MORE</button></div><div id="bar"><button class="k" data-k="82">RESET</button><button class="k" data-k="70">FAIL</button><button class="k" data-k="81">MAY<br>DAY</button><button class="k w" data-k="86">REPLAY</button><button class="k" data-k="258">REPORT</button><button class="k" data-k="32">PAUSE</button><button class="k" data-k="72">HELP</button><button class="k" data-k="88">BREAK</button><button class="k" data-k="69">ENG<br>FAIL</button><button class="k" data-k="84">REV</button><button class="k" data-k="90">SPOIL</button><button class="k" data-k="79">AUTO<br>PILOT</button><button class="k" data-k="85">AUTO<br>BRAKE</button><button class="k" data-k="57">TRIM<br>−</button><button class="k" data-k="48">TRIM<br>+</button><button class="k" data-k="49">GAUGE</button><button class="k" data-k="89">LIVERY</button><button class="k" data-k="77">MOUSE</button></div><div id="stick"><div id="base"></div><div id="knob"></div></div><div id="right"><div id="acts"><button class="k" id="gear" data-k="71">GEAR</button><button class="k" id="flaps" data-k="78">FLAPS</button><button class="k" id="park" data-k="80">PARK</button><button class="k" data-k="66">BRAKE</button><button class="k" data-k="65">◀ RUDDER</button><button class="k" data-k="68">RUDDER ▶</button></div><div id="thr"><div id="fill"></div><span id="pct" style="top:10px">0%</span><span style="bottom:10px">THR</span></div></div></div><div id="more"><button class="k" data-k="91">Wind −</button><button class="k" data-k="93">Wind +</button><button class="k" data-k="44">Wind ↶</button><button class="k" data-k="46">Wind ↷</button><button class="k" data-k="74">Look ◀</button><button class="k" data-k="76">Look ▶</button><button class="k" data-k="73">Look ▲</button><button class="k" data-k="75">Look ▼</button><button class="k" data-k="45">Zoom +</button><button class="k" data-k="61">Zoom −</button><button class="k" id="hide">Hide controls</button></div><div id="toast"></div><button class="k" id="livery" data-k="89">LIVERY</button><div id="turn">Rotate your phone to landscape ⟳</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('canvas'), touch=matchMedia('(pointer:coarse)').matches;
+const Web={ax:0,ay:0,thr:-1,held:false,hud(){},axis(i){if(i<2)return i?this.ay:this.ax;const t=this.thr;if(!this.held)this.thr=-1;return t},keys:{},buttons:{},q:[],x:0,y:0,ox:0,oy:0,mouse:false,menu:true,speaking:false,gen:0,
+  dim(){const W=Math.max(1,innerWidth),H=Math.max(1,innerHeight),s=Math.min(1,W/1280,H/720);return{W,H,s}},
+  size(i){const{W,H,s}=this.dim();if(i<2)return Math.round((i?H:W)/s);
+    const d=Math.min(devicePixelRatio||1,(touch?1600:2560)/Math.max(W,H)),w=Math.round(W*d),h=Math.round(H*d);
+    if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;return i===2?w:h},
+  cx(){return this.x+(this.mouse?this.ox:0)}, cy(){return this.y+(this.mouse?this.oy:0)},
+  warp(x,y){this.ox=x-this.x;this.oy=y-this.y},
+  state(menu,mouse){this.menu=!!menu;this.mouse=!!mouse&&!menu;document.body.classList.toggle('menu',this.menu)},
+  poll(){const done=new Set();let wheel=0;
+    while(this.q.length){const e=this.q[0];
+      if(e[0]==='gap'){this.q.shift();break}
+      if(e[0]==='k'||e[0]==='b'){const id=e[0]+e[1];if(done.has(id))break;done.add(id);(e[0]==='k'?this.keys:this.buttons)[e[1]]=e[2]}
+      else if(e[0]==='m'){this.x=e[1];this.y=e[2]}
+      else wheel+=e[1];
+      this.q.shift()}
+    return wheel},
+  key(code,on){this.q.push(['k',code,on])},
+  logsReady(){$('logs').style.display='block'},
+  hush(){this.gen++;this.speaking=false;if(window.speechSynthesis)speechSynthesis.cancel()},
+  beep(){try{const a=this.ac||(this.ac=new AudioContext()),t=a.currentTime;[950,700].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.value=f;g.gain.value=.08;o.connect(g).connect(a.destination);o.start(t+i*.18);o.stop(t+i*.18+.18)})}catch(e){}},
+  async speak(all){this.hush();if(!window.speechSynthesis)return;const gen=this.gen;this.speaking=true;
+    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+    let v=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));
+    for(const line of all.split('\n')){if(gen!==this.gen)return;const[who,rate,vol,text]=line.split('\t');if(!text)continue;
+      if(+rate>=4){this.beep();await wait(380)}
+      await new Promise(done=>{const u=new SpeechSynthesisUtterance(text);if(v.length)u.voice=v[+who%v.length];u.lang='en-US';
+        u.rate=Math.pow(3,+rate/10);u.pitch=+rate>=4?1.35:+rate>=2?1.08:.96;u.volume=+vol/100;this.utter=u;
+        const t=setTimeout(done,2500+text.length*120);u.onend=u.onerror=()=>{clearTimeout(t);done()};speechSynthesis.speak(u)});
+      await wait(80+Math.random()*420)}
+    if(gen===this.gen)this.speaking=false}
+};
+// keyboard
+const CODES={Space:32,Comma:44,Minus:45,Period:46,Equal:61,BracketLeft:91,BracketRight:93,Escape:256,Enter:257,Tab:258,ArrowRight:262,ArrowLeft:263,ArrowDown:264,ArrowUp:265,ControlLeft:341};
+const codeOf=e=>/^Key[A-Z]$/.test(e.code)?e.code.charCodeAt(3):/^Digit\d$/.test(e.code)?e.code.charCodeAt(5):CODES[e.code];
+addEventListener('keydown',e=>{const c=codeOf(e);if(c===undefined)return;if(!e.metaKey)e.preventDefault();if(!e.repeat)Web.key(c,1)});
+addEventListener('keyup',e=>{const c=codeOf(e);if(c!==undefined){e.preventDefault();Web.key(c,0)}});
+addEventListener('blur',()=>{for(const k in Web.keys)if(Web.keys[k])Web.key(+k,0);for(const b of[0,1])Web.q.push(['b',b,0])});
+// mouse, touch and pinch
+const at=e=>{const{s}=Web.dim();return['m',e.clientX/s,e.clientY/s]};
+const fingers=new Map();let pinch=0;
+const span=()=>{const[a,b]=[...fingers.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.focus();canvas.setPointerCapture(e.pointerId);
+  if(e.pointerType==='mouse'){Web.q.push(at(e),['b',e.button===2?1:0,1]);return}
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fingers.size===1)Web.q.push(at(e),['gap'],['b',0,1]);
+  else if(fingers.size===2){pinch=span();Web.q.push(['b',0,0])}});
+canvas.addEventListener('pointermove',e=>{
+  if(e.pointerType==='mouse'){Web.q.push(at(e));return}
+  const f=fingers.get(e.pointerId);if(!f)return;f.x=e.clientX;f.y=e.clientY;
+  if(fingers.size===1)Web.q.push(at(e));
+  else if(fingers.size===2){const d=span();Web.q.push(['w',(d-pinch)/40]);pinch=d}});
+const up=e=>{if(e.pointerType==='mouse'){Web.q.push(at(e),['b',e.button===2?1:0,0]);return}
+  if(fingers.delete(e.pointerId)&&!fingers.size)Web.q.push(['b',0,0])};
+canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{e.preventDefault();Web.q.push(['w',-e.deltaY/(e.deltaMode===1?3:100)])},{passive:false});
+addEventListener('pointerup',()=>{if(window.speechSynthesis&&!Web.primed){Web.primed=true;speechSynthesis.speak(new SpeechSynthesisUtterance(''))}},true);
+$('logs').onclick=()=>{for(const n of['fdr_flight_log.csv','cvr_transcript.txt']){const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([Module.FS.readFile('/'+n)]));a.download=n;document.body.appendChild(a);a.click();a.remove()}};
+const buzz=()=>navigator.vibrate&&navigator.vibrate(8);
+const clamp=v=>Math.max(-1,Math.min(1,v));
+// press-and-hold, safe if the button gets hidden mid-press
+function hold(el,down,move,up){let id=null;
+  el.addEventListener('pointerdown',e=>{e.preventDefault();if(id!==null)return;id=e.pointerId;try{el.setPointerCapture(id)}catch(_){}down(e)});
+  if(move)el.addEventListener('pointermove',e=>{if(e.pointerId===id)move(e)});
+  const off=e=>{if(e.pointerId!==id)return;id=null;up()};
+  for(const n of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(n,off)}
+for(const b of document.querySelectorAll('[data-k]')){const c=+b.dataset.k;
+  hold(b,()=>{b.classList.add('on');buzz();Web.key(c,1)},null,()=>{b.classList.remove('on');Web.key(c,0)})}
+// joystick: centre follows the thumb; drag down to pull the nose up
+const stick=$('stick'),base=$('base'),knob=$('knob');let ox=0,oy=0,tilt=false;
+const draw=(x,y)=>{knob.style.transform=`translate(calc(-50% + ${x*48}px),calc(-50% + ${y*48}px))`};
+const curve=v=>Math.sign(v)*Math.pow(Math.abs(v),1.4);
+const steer=e=>{if(tilt)return;const s=stick.getBoundingClientRect().width/150;let x=(e.clientX-ox)/(52*s),y=(e.clientY-oy)/(52*s);
+  const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}draw(x,y);Web.ax=curve(x);Web.ay=curve(y)};
+hold(stick,e=>{if(tilt)return;ox=e.clientX;oy=e.clientY;const r=stick.getBoundingClientRect(),s=r.width/150;
+    base.style.left=knob.style.left=(ox-r.left)/s+'px';base.style.top=knob.style.top=(oy-r.top)/s+'px';steer(e)},steer,
+  ()=>{if(tilt)return;base.style.left=knob.style.left=base.style.top=knob.style.top='50%';draw(0,0);Web.ax=Web.ay=0});
+// throttle slider
+const thr=$('thr');
+const slide=e=>{const r=thr.getBoundingClientRect();Web.thr=Math.max(0,Math.min(1,(r.bottom-e.clientY-8)/(r.height-16)))};
+hold(thr,e=>{Web.held=true;slide(e)},slide,()=>{Web.held=false});
+// tilt steering
+let zero=null,last=null,seen=false;
+const toast=t=>{const el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(el.t);el.t=setTimeout(()=>el.style.display='none',3500)};
+function onTilt(e){if(e.beta===null||e.gamma===null)return;seen=true;
+  const r=Math.PI/180,b=e.beta*r,g=e.gamma*r,ux=-Math.cos(b)*Math.sin(g),uy=Math.sin(b),uz=Math.cos(b)*Math.cos(g);
+  const a=((screen.orientation?screen.orientation.angle:window.orientation||0)+360)%360;
+  const sx=a===90?-uy:a===270?uy:a===180?-ux:ux, sy=a===90?ux:a===270?-ux:a===180?-uy:uy;
+  last={roll:Math.atan2(-sx,Math.hypot(sy,uz))/r,pitch:Math.atan2(uz,sy)/r};
+  if(!zero)zero=last;
+  const dead=(v,full)=>Math.abs(v)<1.5?0:clamp((v-Math.sign(v)*1.5)/full);
+  let dp=zero.pitch-last.pitch;dp=((dp+540)%360)-180;
+  Web.ax=dead(last.roll-zero.roll,28);Web.ay=dead(dp,22);draw(Web.ax,Web.ay)}
+function setTilt(on){tilt=on;zero=null;Web.ax=Web.ay=0;draw(0,0);
+  base.style.left=knob.style.left=base.style.top=knob.style.top='50%';
+  stick.classList.toggle('tilt',on);document.body.classList.toggle('tilt',on);$('tbtn').classList.toggle('lit',on);
+  removeEventListener('deviceorientation',onTilt);if(on)addEventListener('deviceorientation',onTilt)}
+$('tbtn').onclick=async()=>{if(tilt){setTilt(false);toast('Joystick on');return}
+  try{const D=window.DeviceOrientationEvent;if(!D)throw 0;
+    if(D.requestPermission&&await D.requestPermission()!=='granted')throw 0;
+    seen=false;setTilt(true);toast('Tilt on. Hold your phone comfortably; CENTER resets neutral.');
+    setTimeout(()=>{if(tilt&&!seen){setTilt(false);toast('Tilt is not available here, using the joystick')}},1500)
+  }catch(_){toast('Tilt permission was not given, using the joystick')}};
+$('center').onclick=()=>{zero=last;toast('Centered')};
+addEventListener('orientationchange',()=>{zero=null});
+// show the real aircraft state on the controls
+let shown='';
+Web.hud=(t,f,g,p,panel,wreck)=>{const key=[Math.round(t*100),f,g,p,panel,wreck].join();if(key===shown)return;shown=key;
+  $('fill').style.height=t*100+'%';$('pct').textContent=Math.round(t*100)+'%';
+  $('flaps').innerHTML='FLAPS<br>'+Math.round(f*100)+'%';$('gear').innerHTML='GEAR<br>'+(g?'DOWN':'UP');$('gear').classList.toggle('lit',!!g);
+  $('park').classList.toggle('lit',!!p);document.body.classList.toggle('panel',!!panel);document.body.classList.toggle('wreck',!!wreck)};
+const fit=()=>$('pads').style.setProperty('--s',Math.max(.8,Math.min(1.4,innerHeight/360)));
+addEventListener('resize',fit);fit();
+$('mbtn').onclick=()=>$('more').classList.toggle('open');
+$('hide').onclick=()=>{document.body.classList.toggle('hide');$('more').classList.remove('open')};
+// game files
+async function assets(){
+  const res=await fetch('assets.pak');if(!res.ok)throw new Error('assets.pak '+res.status);
+  let got=0;const meter=new TransformStream({transform(c,o){got+=c.length;$('load').textContent='Loading CFIT… '+(got/1048576).toFixed(1)+' MB';o.enqueue(c)}});
+  const raw=await new Response(res.body.pipeThrough(meter)).blob();
+  const head=new Uint8Array(await raw.slice(0,2).arrayBuffer());
+  const gz=head[0]===0x1f&&head[1]===0x8b;
+  const buf=await new Response(gz?raw.stream().pipeThrough(new DecompressionStream('gzip')):raw.stream()).arrayBuffer();
+  const n=new DataView(buf).getUint32(0,true),list=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));
+  let off=4+n;
+  for(const[path,len]of list){const full='/assets/'+path,dir=full.slice(0,full.lastIndexOf('/'));
+    Module.FS.mkdirTree(dir);Module.FS.writeFile(full,new Uint8Array(buf,off,len),{canOwn:true});off+=len}
+}
+const fail=e=>{$('load').style.display='flex';$('load').textContent='Could not start: '+(e&&e.message||e)};
+var Module={canvas,_ma_device__on_notification_unlocked(){},print:t=>console.log(t),printErr:t=>console.warn(t),onAbort:fail,
+  preRun:[()=>{Module.addRunDependency('assets');assets().then(()=>{$('load').style.display='none';Module.removeRunDependency('assets')},fail)}]};
+</script>
+<script src="game.js"></script>
+</body></html>
